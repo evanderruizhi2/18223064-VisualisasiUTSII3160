@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiket.com Travel Data Demo</title>
+  <script src="https://api.mapbox.com/mapbox-gl-js/v2.13.0/mapbox-gl.js"></script>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v2.13.0/mapbox-gl.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: "Poppins", sans-serif;
+      background: #f6f8fc;
+      margin: 0;
+      color: #333;
+    }
+
+    header {
+      background: #0064d2;
+      color: white;
+      text-align: center;
+      padding: 25px 15px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.8rem;
+    }
+    header p {
+      margin: 6px 0 0;
+      font-size: 1rem;
+      opacity: 0.9;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 1200px;
+      margin: 25px auto;
+    }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      padding: 20px 25px;
+      margin-bottom: 25px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+    }
+
+    h2 {
+      color: #0064d2;
+      font-size: 1.3rem;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    thead {
+      background: #e6f0ff;
+      color: #004080;
+    }
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+    }
+    tbody tr:hover {
+      background: #f2f6ff;
+    }
+
+    #map {
+      height: 420px;
+      border-radius: 14px;
+      margin-top: 10px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+    }
+
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 0.9rem;
+      color: #777;
+    }
+
+    /* Responsif */
+    @media (max-width: 768px) {
+      h1 { font-size: 1.4rem; }
+      h2 { font-size: 1.1rem; }
+      table { font-size: 0.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧳 Tiket.com Travel Dashboard</h1>
+    <p>Explore flights, hotels, and destinations — all in one view</p>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2>✈️ Flight Information</h2>
+      <table id="flightTable">
+        <thead>
+          <tr><th>Airline</th><th>Flight</th><th>From</th><th>To</th><th>Status</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>🏨 Available Hotels</h2>
+      <table id="hotelTable">
+        <thead>
+          <tr><th>Name</th><th>City</th><th>Latitude</th><th>Longitude</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>🗺️ Destination Map</h2>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <footer>© 2025 Tiket.com Demo Dashboard | Built with ❤️ for learning</footer>
+
+  <script>
+    // === 🔑 API KEYS ===
+    const AVIATIONSTACK_KEY = "2218e69ef08e81112e94f858eacf5de3";
+    const AMADEUS_CLIENT_ID = "fHeCHJRnf6yqR7TbqLCHWVWqCku9kvQU"; 
+    const AMADEUS_CLIENT_SECRET = "v7H6XOlGxSJevji7";
+    const MAPBOX_KEY = "pk.eyJ1IjoiZXZhbmRlcnVpemhpIiwiYSI6ImNtaG91bDlmODBmNDAycXBzZGJkM2JiZmcifQ.JPdhCI-KTAzCBkPFq7eoAA";
+
+    // === ✈️ FLIGHT DATA ===
+    async function loadFlights() {
+      try {
+        const url = `https://api.aviationstack.com/v1/flights?access_key=${AVIATIONSTACK_KEY}&dep_iata=CGK&arr_iata=DPS&limit=5`;
+        const res = await fetch(url);
+        const json = await res.json();
+        const tbody = document.querySelector("#flightTable tbody");
+        if (json.data) {
+          tbody.innerHTML = json.data.map(f => `
+            <tr>
+              <td>${f.airline?.name || '-'}</td>
+              <td>${f.flight?.iata || '-'}</td>
+              <td>${f.departure?.airport || '-'}</td>
+              <td>${f.arrival?.airport || '-'}</td>
+              <td>${f.flight_status || '-'}</td>
+            </tr>
+          `).join('');
+        } else {
+          tbody.innerHTML = "<tr><td colspan='5'>No flight data available</td></tr>";
+        }
+      } catch (err) {
+        console.error("Error loading flights:", err);
+      }
+    }
+
+    // === 🏨 HOTEL DATA ===
+    async function getAmadeusToken() {
+        const url = "https://test.api.amadeus.com/v1/security/oauth2/token";
+        const formData = new URLSearchParams();
+        formData.append("grant_type", "client_credentials");
+        formData.append("client_id", AMADEUS_CLIENT_ID);
+        formData.append("client_secret", AMADEUS_CLIENT_SECRET);
+
+        try {
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: formData
+            });
+            const data = await res.json();
+            return data.access_token; // Mengembalikan token baru
+        } catch (error) {
+            console.error("Gagal mengambil token Amadeus:", error);
+            return null;
+        }
+    }
+
+   async function loadHotels() {
+      try {
+        // 1. Ambil token baru dulu
+        const token = await getAmadeusToken();
+        
+        if (!token) {
+            document.querySelector("#hotelTable tbody").innerHTML = "<tr><td colspan='4'>Error: Invalid API Credentials</td></tr>";
+            return;
+        }
+
+        // 2. Pakai token baru untuk request data hotel
+        const url = "https://test.api.amadeus.com/v1/reference-data/locations/hotels/by-city?cityCode=DPS";
+        const res = await fetch(url, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const json = await res.json();
+        const tbody = document.querySelector("#hotelTable tbody");
+
+        if (json.data && json.data.length > 0) {
+          tbody.innerHTML = json.data.slice(0, 8).map(h => `
+            <tr>
+              <td>${h.name}</td>
+              <td>${h.address?.cityName || "-"}</td>
+              <td>${h.geoCode?.latitude || "-"}</td>
+              <td>${h.geoCode?.longitude || "-"}</td>
+            </tr>
+          `).join('');
+        } else {
+          tbody.innerHTML = "<tr><td colspan='4'>No hotels found for this city</td></tr>";
+        }
+      } catch (err) {
+        console.error("Error loading hotels:", err);
+      }
+    }
+
+    // === 🗺️ MAP ===
+    function loadMap() {
+      mapboxgl.accessToken = MAPBOX_KEY;
+      const map = new mapboxgl.Map({
+        container: 'map',
+        style: 'mapbox://styles/mapbox/streets-v11',
+        center: [115.2167, -8.65],
+        zoom: 9
+      });
+      new mapboxgl.Marker({ color: '#0064d2' })
+        .setLngLat([115.2167, -8.65])
+        .setPopup(new mapboxgl.Popup().setHTML("<h4>Bali (DPS)</h4><p>Popular destination in Indonesia</p>"))
+        .addTo(map);
+    }
+
+    loadFlights();
+    loadHotels();
+    loadMap();
+  </script>
+</body>
+</html>
